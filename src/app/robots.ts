@@ -1,6 +1,10 @@
 import type { MetadataRoute } from "next";
 
-export default function robots(): MetadataRoute.Robots {
+import { getSeoMetadata } from "@/lib/content";
+import { getSiteBaseUrl } from "@/lib/seo";
+
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const { canonicalUrl } = await getSeoMetadata();
   return {
     rules: [
       {
@@ -9,6 +13,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/admin/", "/api/"],
       },
     ],
-    sitemap: `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/sitemap.xml`,
+    sitemap: `${getSiteBaseUrl(canonicalUrl)}/sitemap.xml`,
   };
 }
