@@ -29,9 +29,14 @@ export function AdminSupportPanel() {
   const [busy, setBusy] = useState(false);
   const [requestMsg, setRequestMsg] = useState<string | null>(null);
 
+  const [submitError, setSubmitError] = useState("");
+  const [listError, setListError] = useState(false);
+  const [detailError, setDetailError] = useState(false);
+
   async function openServiceRequest(type: string) {
     setBusy(true);
     setRequestMsg(null);
+    setSubmitError("");
     try {
       const res = await fetch("/api/support/service-request", {
         method: "POST",
@@ -41,15 +46,24 @@ export function AdminSupportPanel() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setRequestMsg("הפנייה נפתחה.");
       await loadList();
+    } catch {
+      setSubmitError("לא התקבל אישור לפתיחת הפנייה. בדקו את הרשימה לפני שליחה חוזרת.");
     } finally {
       setBusy(false);
     }
   }
 
   const loadList = useCallback(async () => {
-    const res = await fetch("/api/support/tickets");
-    const data = await res.json();
-    setTickets(data.tickets ?? []);
+    try {
+      const res = await fetch("/api/support/tickets");
+      if (!res.ok) throw new Error("list");
+      const data = await res.json();
+      if (!Array.isArray(data.tickets)) throw new Error("list");
+      setTickets(data.tickets);
+      setListError(false);
+    } catch {
+      setListError(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -58,18 +72,28 @@ export function AdminSupportPanel() {
 
   useEffect(() => {
     if (!selectedId) return;
-    void fetch(`/api/support/tickets/${selectedId}`)
-      .then((r) => r.json())
-      .then(setDetail);
+    const controller = new AbortController();
+    setDetail(null);
+    setDetailError(false);
+    void fetch(`/api/support/tickets/${encodeURIComponent(selectedId)}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("detail");
+        const data = await res.json();
+        if (data.ticket?.id !== selectedId) throw new Error("detail");
+        if (!controller.signal.aborted) setDetail(data);
+      })
+      .catch(() => { if (!controller.signal.aborted) setDetailError(true); });
+    return () => controller.abort();
   }, [selectedId]);
 
   return (
-    <div dir="rtl" lang="he" className="space-y-6">
+    <div dir="rtl" lang="he" className="space-y-6 break-words">
       <Link href="/admin" className="text-sm text-terex-muted hover:text-terex-navy">
         → חזרה ל-CMS
       </Link>
       <h1 className="text-2xl font-black text-terex-navy">תמיכה</h1>
-      {requestMsg ? <p className="text-sm text-green-700">{requestMsg}</p> : null}
+      {requestMsg ? <p role="status" className="text-sm text-green-700">{requestMsg}</p> : null}
+      {submitError && <p role="alert" className="text-sm text-red-800">{submitError}</p>}
       <div className="grid gap-2 sm:grid-cols-2">
         {SERVICE_REQUESTS.map((r) => (
           <button
@@ -87,29 +111,40 @@ export function AdminSupportPanel() {
         className="space-y-3 rounded-xl border border-terex-border p-4"
         onSubmit={async (e) => {
           e.preventDefault();
+          setRequestMsg(null);
+          setSubmitError("");
+          if (!title.trim() || !description.trim()) {
+            setSubmitError("יש להזין כותרת ותיאור לפנייה.");
+            return;
+          }
           setBusy(true);
           try {
-            await fetch("/api/support/tickets", {
+            const res = await fetch("/api/support/tickets", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ title, description }),
             });
+            if (!res.ok) throw new Error("submit");
+            setRequestMsg("הפנייה נפתחה.");
             setTitle("");
             setDescription("");
             await loadList();
+          } catch {
+            setSubmitError("לא התקבל אישור לשליחה. הטיוטה נשמרה בטופס. בדקו את הרשימה לפני שליחה חוזרת.");
           } finally {
             setBusy(false);
           }
         }}
       >
-        <input required className="w-full rounded border px-3 py-2" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="כותרת" />
-        <textarea required rows={4} className="w-full rounded border px-3 py-2" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="תיאור" />
+        <input disabled={busy} aria-label="כותרת" required className="w-full rounded border px-3 py-2" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="כותרת" />
+        <textarea disabled={busy} aria-label="תיאור" required rows={4} className="w-full rounded border px-3 py-2" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="תיאור" />
         <button type="submit" disabled={busy} className="rounded bg-terex-navy px-4 py-2 text-white text-sm">
           {busy ? "שולח…" : "שליחה"}
         </button>
       </form>
       <div className="grid gap-4 md:grid-cols-2">
         <ul className="space-y-2">
+          {listError && <li role="alert">טעינת הפניות נכשלה. <button className="underline" type="button" onClick={() => void loadList()}>נסו שוב</button></li>}
           {tickets.map((t) => (
             <li key={t.id}>
               <button type="button" className="w-full rounded border px-3 py-2 text-start" onClick={() => setSelectedId(t.id)}>
@@ -120,8 +155,10 @@ export function AdminSupportPanel() {
           ))}
         </ul>
         <div className="rounded border p-4 text-sm">
-          {!detail ? (
-            <p className="text-terex-muted">בחרו פנייה.</p>
+          {detailError ? (
+            <p role="alert">לא ניתן להציג את פרטי הפנייה.</p>
+          ) : !detail ? (
+            <p className="text-terex-muted">{selectedId ? "טוען פנייה…" : "בחרו פנייה."}</p>
           ) : (
             <>
               <p className="font-bold">{detail.ticket.title}</p>

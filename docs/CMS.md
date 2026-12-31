@@ -1,7 +1,7 @@
 # Admin CMS Guide — איש הברזל
 
 URL: `/admin`  
-Default login: `admin@ironman.co.il` / `ChangeMe123!` (change after first login via seed env vars)
+Use the assigned administrator account. Never share credentials in chat.
 
 ---
 
@@ -20,7 +20,7 @@ All site copy grouped by section:
 | Nav | Services, Projects, Contact labels |
 | Footer | Copyright line |
 
-Click **שמור תוכן** to save all content fields at once.
+Click **שמור תוכן** to save text and contacts together. A blank field blocks the entire save. Media changes are saved separately.
 
 ### מדיה (Media)
 
@@ -31,7 +31,7 @@ Click **שמור תוכן** to save all content fields at once.
 
 Paste a URL or click **העלאת תמונה** to upload (max 5 MB, JPEG/PNG/WebP/GIF/SVG).
 
-Uploaded files are stored at `/uploads/…` on the server.
+Wait for the preview and click **שמור מדיה**. This leaves text drafts untouched. Uploaded files are stored at `/uploads/…` on the server.
 
 ### מתכות (Materials)
 
@@ -42,13 +42,19 @@ Each card on the services grid:
 - **תיאור** — card description
 - **תמונה** — card image
 
-Click **שמור** per card. **מחק** removes a material.
+Click **שמור** per card. **מחק** removes a material after confirmation.
 
 ### פרויקטים (Projects)
 
 Each project card:
 
 - **כותרת**, **קטגוריה**, **תיאור**, **תמונה**
+
+Confirm deletion only when you intend to remove a card.
+
+### Support
+
+Open **תמיכה** to view tickets or submit a request. After an unconfirmed submission the draft stays in the form. Check the list before retrying.
 
 ### SEO
 

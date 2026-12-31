@@ -3,7 +3,10 @@ import { authOptions } from "@/lib/auth";
 import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 
-const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"]);
+const EXTENSIONS = new Map([
+  ["image/jpeg", "jpg"], ["image/png", "png"], ["image/webp", "webp"],
+  ["image/gif", "gif"], ["image/svg+xml", "svg"],
+]);
 
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
@@ -18,7 +21,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "No file provided" }, { status: 400 });
   }
 
-  if (!ALLOWED_TYPES.has(file.type)) {
+  const ext = EXTENSIONS.get(file.type);
+  if (!ext || file.size === 0) {
     return Response.json({ error: "Invalid file type" }, { status: 400 });
   }
 
@@ -26,7 +30,6 @@ export async function POST(request: Request) {
     return Response.json({ error: "File too large (max 5MB)" }, { status: 400 });
   }
 
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "jpg";
   const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const uploadsDir = path.join(process.cwd(), "public", "uploads");
 

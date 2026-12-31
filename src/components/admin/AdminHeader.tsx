@@ -11,10 +11,10 @@ interface AdminHeaderProps {
 
 export function AdminHeader({ userEmail }: AdminHeaderProps) {
   return (
-    <div className="flex items-center justify-between mb-8">
+    <div className="flex flex-wrap items-center justify-between gap-3 mb-8 break-all">
       <div>
         <h1 className="text-2xl font-black text-terex-navy">איש הברזל CMS</h1>
-        <p className="text-sm text-terex-muted">{userEmail}</p>
+        <p dir="ltr" className="text-right text-sm text-terex-muted">{userEmail}</p>
       </div>
       <div className="flex items-center gap-2">
         <Link

@@ -16,8 +16,8 @@ async function requireAuth() {
 }
 
 const contentSchema = z.object({
-  key: z.string().min(1),
-  value: z.string().min(1),
+  key: z.string().refine(key => DEFAULT_CONTENT_ITEMS.some(item => item.key === key)),
+  value: z.string().trim().min(1),
 });
 
 export async function updateSiteContent(formData: FormData) {
@@ -44,23 +44,20 @@ export async function updateSiteContent(formData: FormData) {
 export async function updateAllContent(items: { key: string; value: string }[]) {
   await requireAuth();
 
-  for (const item of items) {
-    const parsed = contentSchema.safeParse(item);
-    if (!parsed.success) continue;
-
-    const defaults = DEFAULT_CONTENT_ITEMS.find((entry) => entry.key === parsed.data.key);
-
-    await prisma.siteContent.upsert({
-      where: { key: parsed.data.key },
-      update: { value: parsed.data.value },
-      create: {
-        key: parsed.data.key,
-        value: parsed.data.value,
-        group: defaults?.group ?? "general",
-        label: defaults?.label ?? parsed.data.key,
-      },
-    });
+  const parsed = z.array(contentSchema).min(1).max(DEFAULT_CONTENT_ITEMS.length).safeParse(items);
+  if (!parsed.success || new Set(parsed.data.map(item => item.key)).size !== items.length) {
+    return { success: false, error: "Invalid input" };
   }
+
+  // Validate the whole selection before writing. A failed field must not leave a partial edit.
+  await prisma.$transaction(parsed.data.map(({ key, value }) => {
+    const { group, label } = DEFAULT_CONTENT_ITEMS.find(item => item.key === key)!;
+    return prisma.siteContent.upsert({
+      where: { key },
+      update: { value },
+      create: { key, value, group, label },
+    });
+  }));
 
   revalidatePath("/");
   revalidatePath("/admin");
@@ -69,9 +66,9 @@ export async function updateAllContent(items: { key: string; value: string }[]) 
 
 const materialSchema = z.object({
   id: z.string().optional(),
-  title: z.string().min(1),
-  description: z.string().min(1),
-  keyword: z.string().min(1),
+  title: z.string().trim().min(1),
+  description: z.string().trim().min(1),
+  keyword: z.string().trim().min(1),
   slug: z
     .string()
     .min(1)
@@ -97,7 +94,9 @@ export async function upsertMaterial(data: z.infer<typeof materialSchema>) {
   const { id, ...rest } = parsed.data;
 
   if (id) {
+    const previous = await prisma.material.findUnique({ where: { id }, select: { slug: true } });
     await prisma.material.update({ where: { id }, data: rest });
+    if (previous && previous.slug !== rest.slug) revalidatePath(`/materials/${previous.slug}`);
   } else {
     await prisma.material.create({ data: rest });
   }
@@ -120,9 +119,9 @@ export async function deleteMaterial(id: string) {
 
 const projectSchema = z.object({
   id: z.string().optional(),
-  title: z.string().min(1),
-  description: z.string().min(1),
-  category: z.string().min(1),
+  title: z.string().trim().min(1),
+  description: z.string().trim().min(1),
+  category: z.string().trim().min(1),
   imageUrl: z.string().optional().nullable(),
   sortOrder: z.number().default(0),
   isActive: z.boolean().default(true),
@@ -158,19 +157,19 @@ export async function deleteProject(id: string) {
 }
 
 const seoSchema = z.object({
-  pageTitle: z.string().min(1),
-  metaDescription: z.string().min(1),
-  keywords: z.string().min(1),
-  ogTitle: z.string().min(1),
-  ogDescription: z.string().min(1),
-  canonicalUrl: z.string().url(),
-  businessName: z.string().min(1),
-  businessPhone: z.string().min(1),
-  businessEmail: z.string().email(),
-  businessAddress: z.string().min(1),
-  businessCity: z.string().min(1),
-  businessRegion: z.string().min(1),
-  businessPostal: z.string().min(1),
+  pageTitle: z.string().trim().min(1),
+  metaDescription: z.string().trim().min(1),
+  keywords: z.string().trim().min(1),
+  ogTitle: z.string().trim().min(1),
+  ogDescription: z.string().trim().min(1),
+  canonicalUrl: z.string().trim().url().regex(/^https?:\/\//i),
+  businessName: z.string().trim().min(1),
+  businessPhone: z.string().trim().min(1),
+  businessEmail: z.string().trim().email(),
+  businessAddress: z.string().trim().min(1),
+  businessCity: z.string().trim().min(1),
+  businessRegion: z.string().trim().min(1),
+  businessPostal: z.string().trim().min(1),
 });
 
 export async function updateSeoMetadata(data: z.infer<typeof seoSchema>) {

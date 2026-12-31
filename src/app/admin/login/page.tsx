@@ -22,18 +22,18 @@ export default function AdminLoginPage() {
     const email = formData.get("email") as string;
     const password = formData.get("password") as string;
 
-    const result = await signIn("credentials", {
-      email,
-      password,
-      redirect: false,
-    });
-
-    if (result?.error) {
-      setError("פרטי התחברות שגויים");
-      setLoading(false);
-    } else {
+    try {
+      const result = await signIn("credentials", { email, password, redirect: false });
+      if (!result?.ok || result.error) {
+        setError("פרטי התחברות שגויים");
+        setLoading(false);
+        return;
+      }
       router.push("/admin");
       router.refresh();
+    } catch {
+      setError("ההתחברות נכשלה. בדקו את החיבור ונסו שוב.");
+      setLoading(false);
     }
   }
 

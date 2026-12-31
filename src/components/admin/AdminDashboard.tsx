@@ -91,29 +91,65 @@ export function AdminDashboard({
   const [materials, setMaterials] = useState(initialMaterials);
   const [projects, setProjects] = useState(initialProjects);
   const [seo, setSeo] = useState(initialSeo);
-  const [message, setMessage] = useState("");
-  const [isPending, startTransition] = useTransition();
+  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  const [isSaving, startTransition] = useTransition();
+  const [uploads, setUploads] = useState(0);
+  const isPending = isSaving || uploads > 0;
+  const trackUpload = (started: boolean) => setUploads(count => count + (started ? 1 : -1));
 
-  const showMessage = (msg: string) => {
-    setMessage(msg);
-    setTimeout(() => setMessage(""), 3000);
+  const showMessage = (text: string, failed = false) => {
+    const notice = { text, failed };
+    setMessage(notice);
+    setTimeout(() => setMessage(current => current === notice ? null : current), failed ? 6500 : 3000);
+  };
+
+  const save = async (
+    action: () => Promise<{ success: boolean }>,
+    success: string,
+    invalid: string,
+    onSuccess?: () => void,
+  ) => {
+    setMessage(null);
+    try {
+      const result = await action();
+      if (result.success !== true) {
+        showMessage(invalid, true);
+        return;
+      }
+      onSuccess?.();
+      showMessage(success);
+    } catch {
+      showMessage("לא התקבל אישור שמירה. בדקו את החיבור וטענו את הנתונים מחדש לפני ניסיון נוסף.", true);
+    }
   };
 
   const updateContentKey = (key: string, value: string) => {
     setContent((prev) => prev.map((c) => (c.key === key ? { ...c, value } : c)));
   };
 
-  const handleSaveContent = () => {
+  const handleSaveContent = (media: boolean) => {
+    const fields = content.filter(item => MEDIA_KEYS.has(item.key) === media);
+    const missing = fields.find(item => !item.value.trim());
+    if (missing) {
+      showMessage(`יש למלא את השדה ״${missing.label}״ לפני השמירה.`, true);
+      return;
+    }
     startTransition(async () => {
-      await updateAllContent(content.map((c) => ({ key: c.key, value: c.value })));
-      showMessage("התוכן נשמר בהצלחה");
+      await save(
+        () => updateAllContent(fields.map((c) => ({ key: c.key, value: c.value }))),
+        media ? "המדיה נשמרה בהצלחה" : "התוכן נשמר בהצלחה",
+        "התוכן לא נשמר. בדקו את השדות ונסו שוב.",
+      );
     });
   };
 
   const handleSaveSeo = () => {
     startTransition(async () => {
-      await updateSeoMetadata(seo);
-      showMessage("נתוני SEO נשמרו בהצלחה");
+      await save(
+        () => updateSeoMetadata(seo),
+        "נתוני SEO נשמרו בהצלחה",
+        "נתוני SEO לא נשמרו. בדקו את שדות החובה, כתובת האתר וכתובת הדוא״ל.",
+      );
     });
   };
 
@@ -128,23 +164,25 @@ export function AdminDashboard({
   const mediaItems = content.filter((item) => MEDIA_KEYS.has(item.key));
 
   return (
-    <div className="space-y-6">
+    <fieldset disabled={isSaving} className="min-w-0 space-y-6">
       {message && (
         <div
-          className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-md bg-green-900/80 text-green-200 text-sm border border-green-700/50"
-          role="status"
+          className={message.failed
+            ? "fixed top-4 left-1/2 -translate-x-1/2 z-50 w-max max-w-[94vw] rounded-md bg-red-50 text-red-900 text-sm border border-red-300 px-4 py-3"
+            : "fixed top-4 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-md bg-green-900 text-white text-sm"}
+          role={message.failed ? "alert" : "status"}
         >
-          {message}
+          {message.text}
         </div>
       )}
 
-      <Tabs defaultValue="content" dir="rtl">
-        <TabsList className="grid w-full grid-cols-2 md:grid-cols-5">
+      <Tabs defaultValue="content" dir="rtl" onValueChange={() => setMessage(null)}>
+        <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-5 [&>button]:px-2 [&>button]:min-h-11">
           <TabsTrigger value="content">תוכן</TabsTrigger>
           <TabsTrigger value="media">מדיה</TabsTrigger>
           <TabsTrigger value="materials">מתכות</TabsTrigger>
           <TabsTrigger value="projects">פרויקטים</TabsTrigger>
-          <TabsTrigger value="seo">SEO</TabsTrigger>
+          <TabsTrigger value="seo" className="col-span-2 md:col-span-1">SEO</TabsTrigger>
         </TabsList>
 
         <TabsContent value="content">
@@ -161,7 +199,7 @@ export function AdminDashboard({
                   {items.map((item) => (
                     <div key={item.key} className="space-y-2">
                       <Label htmlFor={item.key}>{item.label}</Label>
-                      {item.value.length > 100 ? (
+                      {/_(subtitle|description|text)$/.test(item.key) ? (
                         <Textarea
                           id={item.key}
                           value={item.value}
@@ -189,8 +227,8 @@ export function AdminDashboard({
                   ))}
                 </div>
               ))}
-              <Button onClick={handleSaveContent} variant="solid" disabled={isPending}>
-                {isPending ? "שומר..." : "שמור תוכן"}
+              <Button onClick={() => handleSaveContent(false)} variant="solid" disabled={isPending}>
+                {uploads ? "מעלה תמונה…" : isSaving ? "שומר..." : "שמור תוכן"}
               </Button>
             </CardContent>
           </Card>
@@ -204,6 +242,8 @@ export function AdminDashboard({
             <CardContent className="space-y-6">
               {mediaItems.map((item) => (
                 <ImageField
+                  onUploadChange={trackUpload}
+                  disabled={isSaving}
                   key={item.key}
                   id={item.key}
                   label={item.label}
@@ -211,8 +251,8 @@ export function AdminDashboard({
                   onChange={(url) => updateContentKey(item.key, url)}
                 />
               ))}
-              <Button onClick={handleSaveContent} variant="solid" disabled={isPending}>
-                {isPending ? "שומר..." : "שמור מדיה"}
+              <Button onClick={() => handleSaveContent(true)} variant="solid" disabled={isPending}>
+                {uploads ? "מעלה תמונה…" : isSaving ? "שומר..." : "שמור מדיה"}
               </Button>
             </CardContent>
           </Card>
@@ -224,12 +264,14 @@ export function AdminDashboard({
               <CardTitle>ניהול מתכות</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
+              {!materials.length && <p>אין מתכות ברשימה.</p>}
               {materials.map((material, index) => (
                 <div key={material.id} className="p-4 border border-terex-gray space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="space-y-2">
-                      <Label>כותרת</Label>
+                      <Label htmlFor={`material-${material.id}-title`}>כותרת</Label>
                       <Input
+                        id={`material-${material.id}-title`}
                         value={material.title}
                         onChange={(e) =>
                           setMaterials((prev) =>
@@ -239,8 +281,9 @@ export function AdminDashboard({
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label>מילת מפתח</Label>
+                      <Label htmlFor={`material-${material.id}-keyword`}>מילת מפתח</Label>
                       <Input
+                        id={`material-${material.id}-keyword`}
                         value={material.keyword}
                         onChange={(e) =>
                           setMaterials((prev) =>
@@ -254,8 +297,9 @@ export function AdminDashboard({
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="space-y-2">
-                      <Label>Slug (URL)</Label>
+                      <Label htmlFor={`material-${material.id}-slug`}>מזהה כתובת (Slug)</Label>
                       <Input
+                        id={`material-${material.id}-slug`}
                         dir="ltr"
                         value={material.slug}
                         onChange={(e) =>
@@ -269,8 +313,9 @@ export function AdminDashboard({
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label>טווח מחיר</Label>
+                      <Label htmlFor={`material-${material.id}-priceRange`}>טווח מחיר</Label>
                       <Input
+                        id={`material-${material.id}-priceRange`}
                         value={material.priceRange ?? ""}
                         onChange={(e) =>
                           setMaterials((prev) =>
@@ -284,8 +329,9 @@ export function AdminDashboard({
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label>תיאור קצר (כרטיס)</Label>
+                    <Label htmlFor={`material-${material.id}-description`}>תיאור קצר (כרטיס)</Label>
                     <Textarea
+                      id={`material-${material.id}-description`}
                       value={material.description}
                       onChange={(e) =>
                         setMaterials((prev) =>
@@ -298,8 +344,9 @@ export function AdminDashboard({
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>תוכן SEO (דף ייעודי)</Label>
+                    <Label htmlFor={`material-${material.id}-longDescription`}>תוכן SEO (דף ייעודי)</Label>
                     <Textarea
+                      id={`material-${material.id}-longDescription`}
                       value={material.longDescription}
                       onChange={(e) =>
                         setMaterials((prev) =>
@@ -313,8 +360,9 @@ export function AdminDashboard({
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="space-y-2">
-                      <Label>כותרת SEO</Label>
+                      <Label htmlFor={`material-${material.id}-seoTitle`}>כותרת SEO</Label>
                       <Input
+                        id={`material-${material.id}-seoTitle`}
                         value={material.seoTitle ?? ""}
                         onChange={(e) =>
                           setMaterials((prev) =>
@@ -326,8 +374,9 @@ export function AdminDashboard({
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label>תיאור SEO</Label>
+                      <Label htmlFor={`material-${material.id}-seoDescription`}>תיאור SEO</Label>
                       <Textarea
+                        id={`material-${material.id}-seoDescription`}
                         value={material.seoDescription ?? ""}
                         onChange={(e) =>
                           setMaterials((prev) =>
@@ -341,6 +390,8 @@ export function AdminDashboard({
                     </div>
                   </div>
                   <ImageField
+                    onUploadChange={trackUpload}
+                    disabled={isSaving}
                     id={`material-${material.id}`}
                     label="תמונה"
                     value={material.imageUrl ?? ""}
@@ -357,8 +408,11 @@ export function AdminDashboard({
                       disabled={isPending}
                       onClick={() =>
                         startTransition(async () => {
-                          await upsertMaterial(material);
-                          showMessage("המתכת נשמרה");
+                          await save(
+                            () => upsertMaterial(material),
+                            "המתכת נשמרה",
+                            "המתכת לא נשמרה. בדקו את הכותרת, התיאור, מילת המפתח ומזהה הכתובת.",
+                          );
                         })
                       }
                     >
@@ -368,13 +422,17 @@ export function AdminDashboard({
                       size="sm"
                       variant="outline"
                       disabled={isPending}
-                      onClick={() =>
+                      onClick={() => {
+                        if (!window.confirm(`למחוק את המתכת ״${material.title}״? לא ניתן לבטל את המחיקה.`)) return;
                         startTransition(async () => {
-                          await deleteMaterial(material.id);
-                          setMaterials((prev) => prev.filter((_, i) => i !== index));
-                          showMessage("המתכת נמחקה");
-                        })
-                      }
+                          await save(
+                            () => deleteMaterial(material.id),
+                            "המתכת נמחקה",
+                            "המחיקה לא אושרה. טענו את הנתונים מחדש.",
+                            () => setMaterials(prev => prev.filter(item => item.id !== material.id)),
+                          );
+                        });
+                      }}
                     >
                       מחק
                     </Button>
@@ -391,12 +449,14 @@ export function AdminDashboard({
               <CardTitle>ניהול פרויקטים</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
+              {!projects.length && <p>אין פרויקטים ברשימה.</p>}
               {projects.map((project, index) => (
                 <div key={project.id} className="p-4 border border-terex-gray space-y-3">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="space-y-2">
-                      <Label>כותרת</Label>
+                      <Label htmlFor={`project-${project.id}-title`}>כותרת</Label>
                       <Input
+                        id={`project-${project.id}-title`}
                         value={project.title}
                         onChange={(e) =>
                           setProjects((prev) =>
@@ -406,8 +466,9 @@ export function AdminDashboard({
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label>קטגוריה</Label>
+                      <Label htmlFor={`project-${project.id}-category`}>קטגוריה</Label>
                       <Input
+                        id={`project-${project.id}-category`}
                         value={project.category}
                         onChange={(e) =>
                           setProjects((prev) =>
@@ -420,8 +481,9 @@ export function AdminDashboard({
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label>תיאור</Label>
+                    <Label htmlFor={`project-${project.id}-description`}>תיאור</Label>
                     <Textarea
+                      id={`project-${project.id}-description`}
                       value={project.description}
                       onChange={(e) =>
                         setProjects((prev) =>
@@ -434,6 +496,8 @@ export function AdminDashboard({
                     />
                   </div>
                   <ImageField
+                    onUploadChange={trackUpload}
+                    disabled={isSaving}
                     id={`project-${project.id}`}
                     label="תמונה"
                     value={project.imageUrl ?? ""}
@@ -450,8 +514,11 @@ export function AdminDashboard({
                       disabled={isPending}
                       onClick={() =>
                         startTransition(async () => {
-                          await upsertProject(project);
-                          showMessage("הפרויקט נשמר");
+                          await save(
+                            () => upsertProject(project),
+                            "הפרויקט נשמר",
+                            "הפרויקט לא נשמר. בדקו את הכותרת, הקטגוריה והתיאור.",
+                          );
                         })
                       }
                     >
@@ -461,13 +528,17 @@ export function AdminDashboard({
                       size="sm"
                       variant="outline"
                       disabled={isPending}
-                      onClick={() =>
+                      onClick={() => {
+                        if (!window.confirm(`למחוק את הפרויקט ״${project.title}״? לא ניתן לבטל את המחיקה.`)) return;
                         startTransition(async () => {
-                          await deleteProject(project.id);
-                          setProjects((prev) => prev.filter((_, i) => i !== index));
-                          showMessage("הפרויקט נמחק");
-                        })
-                      }
+                          await save(
+                            () => deleteProject(project.id),
+                            "הפרויקט נמחק",
+                            "המחיקה לא אושרה. טענו את הנתונים מחדש.",
+                            () => setProjects(prev => prev.filter(item => item.id !== project.id)),
+                          );
+                        });
+                      }}
                     >
                       מחק
                     </Button>
@@ -530,12 +601,12 @@ export function AdminDashboard({
                 </div>
               ))}
               <Button onClick={handleSaveSeo} variant="solid" disabled={isPending}>
-                {isPending ? "שומר..." : "שמור SEO"}
+                {uploads ? "מעלה תמונה…" : isSaving ? "שומר..." : "שמור SEO"}
               </Button>
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
-    </div>
+    </fieldset>
   );
 }
