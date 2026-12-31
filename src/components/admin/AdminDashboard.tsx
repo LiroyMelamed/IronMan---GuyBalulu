@@ -93,6 +93,7 @@ export function AdminDashboard({
   const [seo, setSeo] = useState(initialSeo);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [isSaving, startTransition] = useTransition();
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [uploads, setUploads] = useState(0);
   const isPending = isSaving || uploads > 0;
   const trackUpload = (started: boolean) => setUploads(count => count + (started ? 1 : -1));
@@ -176,7 +177,7 @@ export function AdminDashboard({
         </div>
       )}
 
-      <Tabs defaultValue="content" dir="rtl" onValueChange={() => setMessage(null)}>
+      <Tabs defaultValue="content" dir="rtl" onValueChange={() => { setMessage(null); setDeleting(null); }}>
         <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-5 [&>button]:px-2 [&>button]:min-h-11">
           <TabsTrigger value="content">תוכן</TabsTrigger>
           <TabsTrigger value="media">מדיה</TabsTrigger>
@@ -401,11 +402,11 @@ export function AdminDashboard({
                       )
                     }
                   />
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
                       variant="solid"
-                      disabled={isPending}
+                      disabled={isPending || deleting === `material:${material.id}`}
                       onClick={() =>
                         startTransition(async () => {
                           await save(
@@ -418,24 +419,43 @@ export function AdminDashboard({
                     >
                       שמור
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isPending}
-                      onClick={() => {
-                        if (!window.confirm(`למחוק את המתכת ״${material.title}״? לא ניתן לבטל את המחיקה.`)) return;
-                        startTransition(async () => {
-                          await save(
-                            () => deleteMaterial(material.id),
-                            "המתכת נמחקה",
-                            "המחיקה לא אושרה. טענו את הנתונים מחדש.",
-                            () => setMaterials(prev => prev.filter(item => item.id !== material.id)),
-                          );
-                        });
-                      }}
-                    >
-                      מחק
-                    </Button>
+                    {deleting === `material:${material.id}` ? (
+                      <div role="group" aria-label="אישור מחיקה" className="basis-full space-y-2 break-words">
+                        <p role="alert">למחוק את המתכת ״{material.title}״? לא ניתן לבטל את המחיקה.</p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" variant="outline" disabled={isPending} onClick={() => setDeleting(null)}>
+                            ביטול
+                          </Button>
+                          <Button
+                            size="sm"
+                            disabled={isPending}
+                            className="bg-red-800 border-red-800 hover:bg-red-900"
+                            onClick={() => {
+                              setDeleting(null);
+                              startTransition(async () => {
+                                await save(
+                                  () => deleteMaterial(material.id),
+                                  "המתכת נמחקה",
+                                  "המחיקה לא אושרה. טענו את הנתונים מחדש.",
+                                  () => setMaterials(prev => prev.filter(item => item.id !== material.id)),
+                                );
+                              });
+                            }}
+                          >
+                            אישור מחיקה
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isPending}
+                        onClick={() => { setMessage(null); setDeleting(`material:${material.id}`); }}
+                      >
+                        מחק
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -507,11 +527,11 @@ export function AdminDashboard({
                       )
                     }
                   />
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
                       variant="solid"
-                      disabled={isPending}
+                      disabled={isPending || deleting === `project:${project.id}`}
                       onClick={() =>
                         startTransition(async () => {
                           await save(
@@ -524,24 +544,43 @@ export function AdminDashboard({
                     >
                       שמור
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isPending}
-                      onClick={() => {
-                        if (!window.confirm(`למחוק את הפרויקט ״${project.title}״? לא ניתן לבטל את המחיקה.`)) return;
-                        startTransition(async () => {
-                          await save(
-                            () => deleteProject(project.id),
-                            "הפרויקט נמחק",
-                            "המחיקה לא אושרה. טענו את הנתונים מחדש.",
-                            () => setProjects(prev => prev.filter(item => item.id !== project.id)),
-                          );
-                        });
-                      }}
-                    >
-                      מחק
-                    </Button>
+                    {deleting === `project:${project.id}` ? (
+                      <div role="group" aria-label="אישור מחיקה" className="basis-full space-y-2 break-words">
+                        <p role="alert">למחוק את הפרויקט ״{project.title}״? לא ניתן לבטל את המחיקה.</p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" variant="outline" disabled={isPending} onClick={() => setDeleting(null)}>
+                            ביטול
+                          </Button>
+                          <Button
+                            size="sm"
+                            disabled={isPending}
+                            className="bg-red-800 border-red-800 hover:bg-red-900"
+                            onClick={() => {
+                              setDeleting(null);
+                              startTransition(async () => {
+                                await save(
+                                  () => deleteProject(project.id),
+                                  "הפרויקט נמחק",
+                                  "המחיקה לא אושרה. טענו את הנתונים מחדש.",
+                                  () => setProjects(prev => prev.filter(item => item.id !== project.id)),
+                                );
+                              });
+                            }}
+                          >
+                            אישור מחיקה
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isPending}
+                        onClick={() => { setMessage(null); setDeleting(`project:${project.id}`); }}
+                      >
+                        מחק
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
